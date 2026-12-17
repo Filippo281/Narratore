@@ -1,0 +1,163 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTeamName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 30;
+    }
+
+    function isValidScore(score) {
+      return score is int && score >= 0 && score <= 100000;
+    }
+
+    function isValidClassroomGame(data) {
+      return data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 10 &&
+             data.roomCode.matches('^[A-Z0-9]+$') &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.status in ['waiting', 'active', 'finished'] &&
+             data.currentQuestionIndex is int && data.currentQuestionIndex >= 0 && data.currentQuestionIndex <= 20 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 20 &&
+             data.secondsPerQuestion is int && data.secondsPerQuestion >= 10 && data.secondsPerQuestion <= 60 &&
+             data.teamCount is int && data.teamCount >= 2 && data.teamCount <= 4 &&
+             isValidTeamName(data.teamRedName) &&
+             isValidTeamName(data.teamBlueName) &&
+             isValidTeamName(data.teamGreenName) &&
+             isValidTeamName(data.teamAmberName) &&
+             isValidScore(data.teamRedScore) &&
+             isValidScore(data.teamBlueScore) &&
+             isValidScore(data.teamGreenScore) &&
+             isValidScore(data.teamAmberScore) &&
+             data.roundOpen is bool &&
+             data.lastAnswerTeam is string && data.lastAnswerTeam.size() <= 30 &&
+             data.lastAnswerCorrect is bool &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.memberUids[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isJoinGameAction() {
+      return (existing().status == 'waiting' || existing().status == 'active') &&
+             !(request.auth.uid in existing().memberUids) &&
+             (request.auth.uid in incoming().memberUids) &&
+             incoming().memberUids.hasAll(existing().memberUids) &&
+             incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']);
+    }
+
+    function isHostControlAction() {
+      return existing().hostUid == request.auth.uid &&
+             existing().status != 'finished' &&
+             incoming().diff(existing()).affectedKeys().hasOnly([
+               'status', 'currentQuestionIndex', 'roundOpen',
+               'teamRedScore', 'teamBlueScore', 'teamGreenScore', 'teamAmberScore',
+               'lastAnswerTeam', 'lastAnswerCorrect', 'updatedAt'
+             ]);
+    }
+
+    function isMemberAnswerAction() {
+      return (request.auth.uid in existing().memberUids) &&
+             existing().status == 'active' &&
+             existing().roundOpen == true &&
+             incoming().diff(existing()).affectedKeys().hasOnly([
+               'teamRedScore', 'teamBlueScore', 'teamGreenScore', 'teamAmberScore',
+               'roundOpen', 'lastAnswerTeam', 'lastAnswerCorrect', 'updatedAt'
+             ]);
+    }
+
+    match /classroom_games/{roomId} {
+      // Signed-in players who know the room code can fetch a specific room document (no PII stored)
+      allow get: if isSignedIn() && isValidId(roomId);
+      // List queries strictly restricted to rooms where the user is a member
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().roomCode == roomId &&
+                       incoming().status == 'waiting' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'hostUid', 'roomCode', 'title', 'status',
+                         'currentQuestionIndex', 'totalQuestions', 'secondsPerQuestion',
+                         'teamCount', 'teamRedName', 'teamBlueName', 'teamGreenName', 'teamAmberName',
+                         'teamRedScore', 'teamBlueScore', 'teamGreenScore', 'teamAmberScore',
+                         'roundOpen', 'lastAnswerTeam', 'lastAnswerCorrect',
+                         'memberUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'hostUid', 'roomCode', 'title', 'status',
+                         'currentQuestionIndex', 'totalQuestions', 'secondsPerQuestion',
+                         'teamCount', 'teamRedName', 'teamBlueName', 'teamGreenName', 'teamAmberName',
+                         'teamRedScore', 'teamBlueScore', 'teamGreenScore', 'teamAmberScore',
+                         'roundOpen', 'lastAnswerTeam', 'lastAnswerCorrect',
+                         'memberUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidClassroomGame(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidClassroomGame(incoming()) &&
+                       existing().status != 'finished' &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isJoinGameAction() || isHostControlAction() || isMemberAnswerAction());
+
+      allow delete: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       existing().hostUid == request.auth.uid;
+    }
+
+    function isValidUserProgressSync(data, userId) {
+      return data.userId == userId &&
+             data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 1000000 &&
+             data.completedSections is int && data.completedSections >= 0 && data.completedSections <= 10 &&
+             data.bestFinalScore is int && data.bestFinalScore >= 0 && data.bestFinalScore <= 100 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/progress/{docId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(docId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(docId) &&
+                       incoming().keys().hasAll(['userId', 'totalXp', 'completedSections', 'bestFinalScore', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'totalXp', 'completedSections', 'bestFinalScore', 'updatedAt']) &&
+                       isValidUserProgressSync(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(docId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['totalXp', 'completedSections', 'bestFinalScore', 'updatedAt']) &&
+                       isValidUserProgressSync(incoming(), userId);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(docId);
+    }
+  }
+}

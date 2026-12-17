@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "ClassroomGame": {
+      "title": "ClassroomGame",
+      "description": "Real-time multiplayer timed quiz room for teams competing on narrator types.",
+      "type": "object",
+      "properties": {
+        "hostUid": {
+          "type": "string",
+          "description": "UID of the teacher or host who created the room."
+        },
+        "roomCode": {
+          "type": "string",
+          "description": "Short uppercase room code shared on the LIM."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the classroom challenge."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "active", "finished"],
+          "description": "Lifecycle state of the match."
+        },
+        "currentQuestionIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the active timed quiz question."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total number of questions in the match."
+        },
+        "secondsPerQuestion": {
+          "type": "integer",
+          "description": "Countdown timer duration in seconds per question."
+        },
+        "teamCount": {
+          "type": "integer",
+          "description": "Number of competing teams (2 to 4)."
+        },
+        "teamRedName": { "type": "string" },
+        "teamBlueName": { "type": "string" },
+        "teamGreenName": { "type": "string" },
+        "teamAmberName": { "type": "string" },
+        "teamRedScore": { "type": "integer" },
+        "teamBlueScore": { "type": "integer" },
+        "teamGreenScore": { "type": "integer" },
+        "teamAmberScore": { "type": "integer" },
+        "roundOpen": {
+          "type": "boolean",
+          "description": "Whether teams can currently submit an answer for the active question."
+        },
+        "lastAnswerTeam": {
+          "type": "string",
+          "description": "Name of the last team that answered."
+        },
+        "lastAnswerCorrect": {
+          "type": "boolean",
+          "description": "Whether the last submitted team answer was correct."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list of authenticated participant UIDs (max 30)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "hostUid",
+        "roomCode",
+        "title",
+        "status",
+        "currentQuestionIndex",
+        "totalQuestions",
+        "secondsPerQuestion",
+        "teamCount",
+        "teamRedName",
+        "teamBlueName",
+        "teamGreenName",
+        "teamAmberName",
+        "teamRedScore",
+        "teamBlueScore",
+        "teamGreenScore",
+        "teamAmberScore",
+        "roundOpen",
+        "lastAnswerTeam",
+        "lastAnswerCorrect",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProgressSync": {
+      "title": "UserProgressSync",
+      "description": "Optional user-scoped progress snapshot for signed-in learners.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "totalXp": { "type": "integer" },
+        "completedSections": { "type": "integer" },
+        "bestFinalScore": { "type": "integer" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "totalXp", "completedSections", "bestFinalScore", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/classroom_games/{roomId}": {
+      "schema": { "$ref": "#/entities/ClassroomGame" },
+      "description": "Live multiplayer classroom quiz rooms keyed by uppercase room code."
+    },
+    "/users/{userId}/progress/{docId}": {
+      "schema": { "$ref": "#/entities/UserProgressSync" },
+      "description": "Private learner progress sync scoped to the signed-in user."
+    }
+  }
+}

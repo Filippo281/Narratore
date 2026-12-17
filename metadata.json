@@ -1,0 +1,6 @@
+{
+  "name": "Chi Racconta?",
+  "description": "Laboratorio interattivo di narratologia per studenti di seconda media: tipi di narratore, punto di vista, sfide investigative e scrittura creativa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
